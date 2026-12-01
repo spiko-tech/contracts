@@ -148,6 +148,12 @@ contract InstantRedemption is Initializable, PermissionManaged, UUPSUpgradeable,
     /****************************************************************************************************************
      *                                            Redemption operations                                             *
      ****************************************************************************************************************/
+    /**
+     * @dev Pays `recipient` from the buffer and takes `amount` fund tokens and the daily limit from the caller.
+     *
+     * The recipient is checked first, so a call with an unknown token reverts with {UnauthorizedRecipient} rather
+     * than {UnknownPair}. The {Redemption} minimum is checked before the daily limit and the transfers.
+     */
     function redeem(
         Token token,
         IERC20 stablecoin,
@@ -217,6 +223,10 @@ contract InstantRedemption is Initializable, PermissionManaged, UUPSUpgradeable,
     /****************************************************************************************************************
      *                                               Admin operations                                               *
      ****************************************************************************************************************/
+    /**
+     * @dev ADMIN: `token` must use the same permission manager as this contract for {isAllowedRecipient} to apply the
+     * token's own allowlist.
+     */
     function setPair(Token token, IERC20Metadata stablecoin, Oracle oracle, uint48 oracleTTL) external restricted {
         bytes32 pairId = hashPair(token, stablecoin);
         _pairs[pairId] = Pair({
