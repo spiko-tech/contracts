@@ -16,31 +16,35 @@
 		"address": "0x0165878A594ca255338adfa4d48449f69242Eb8F"
 	},
 	"archiver": {
-		"txHash": "0xdc71d9a09c4dc2fc2e98780b5acb290a85bfeeff1f51f63a281a745d23557181",
+		"txHash": "0x4dc58f1670c4b5d3883543976809581b130198507ef2ae20e982ffa8cfbda4b9",
 		"address": "0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6"
 	},
 	"token-EUTB": {
-		"txHash": "0x146d1c10933360a7f8014022314068194a4c6ae1bee886cbce22860ff029b0f5",
-		"address": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788"
-	},
-	"oracle-EUTB": {
-		"txHash": "0xa0c548c53c733beada35289131e930cf58a5d8320cbf070b4ad8aa60ef993d4e",
+		"txHash": "0xe72d46504eac62814fb3b5965bf7729be1e6864d27ccb11ffe5b443927ad7310",
 		"address": "0xA51c1fc2f0D1a1b8494Ed1FE312d7C3a78Ed91C0"
 	},
-	"token-USTB": {
-		"txHash": "0xd4723b4c25578d7217e2f42439e99b0d4bd453a909311b64ae92ad659e01e02f",
-		"address": "0x0DCd1Bf9A1b36cE34237eEaFef220932846BCD82"
-	},
-	"oracle-USTB": {
-		"txHash": "0xd25749e9d7a74d0763adc3441b064b3e1a5b9a2a4285b54dfb3cfaba047d481b",
+	"oracle-EUTB": {
+		"txHash": "0x8025d3507a88d7acbb5d7f86d63dea86c0107fa08d4c158d81c1dc5ad44c7463",
 		"address": "0x9A676e781A523b5d0C0e43731313A708CB607508"
 	},
-	"token-eurUSTB": {
-		"txHash": "0xe5d58b270f1e5c9b6518a3a72d8a273423ff12463ef8194880af868ff17f80ad",
+	"token-USTB": {
+		"txHash": "0xdd3a0e901535a41a28e6016f1ebc686f280c5e712d89b6c0a7b56e8df175955b",
 		"address": "0x0B306BF915C4d645ff596e518fAf3F9669b97016"
 	},
-	"oracle-eurUSTB": {
-		"txHash": "0x524103cbb7ae4d740021e86e3fb2b83722043557fd97023f06e60e3e84d98610",
+	"oracle-USTB": {
+		"txHash": "0x93f5e48d5304acb56138b30933bea328bd089dabe28fdc6478ce4b660e69d22e",
 		"address": "0x959922bE3CAee4b8Cd9a407cc3ac1C251C2007B1"
+	},
+	"token-eurUSTB": {
+		"txHash": "0x522afdf67f39c548effbbdd01bf0ef6d7cdab4a07b894172851494b02fc93163",
+		"address": "0x9A9f2CCfdE556A7E9Ff0848998Aa4a0CFD8863AE"
+	},
+	"oracle-eurUSTB": {
+		"txHash": "0xd4734041f85312d323812c1b3e7b13491a5cf8159a76fbfa1bb7bb13c3a44fba",
+		"address": "0x68B1D87F95878fE05B998F19b66F4baba5De1aed"
+	},
+	"instantRedemption": {
+		"txHash": "0x0fb597c8d1768b78ed7d91d1503c80c27e83dfd9f6691b92cdd9a987864b21ad",
+		"address": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788"
 	}
 }

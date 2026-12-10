@@ -70,5 +70,9 @@
 	"oracle-eurUKTBL": {
 		"txHash": "0x5c4d09940ad21dce26e8796c8186e5cc23e3a247f6864c8a9d16b464622fe01f",
 		"address": "0x2F5Ae273e25BF1973819c66Caef5d72c129559cD"
+	},
+	"instantRedemption": {
+		"txHash": "0xfd003f1d5f83ed25513a4b6769b2aee5777f560a94dc889e1d044867c7907868",
+		"address": "0xa5304F6ACCC4B21868C3E51023dF360E7978bb87"
 	}
 }
