@@ -85,6 +85,11 @@
       "address": "0x4640A8bF08d5917dCaEf42eDB14D3E06e1B23F39",
       "txHash": "0x8f9f40305fb8dab2da28a14824dcc3b093dcfbf3c8ac94e00b213a811240ac79",
       "kind": "uups"
+    },
+    {
+      "address": "0xCb6d3FC872A35D7344a6348abb42ED80eA35F30A",
+      "txHash": "0x14cb2c95ec41f82ee472f0042e11a9fe4612dc5d0027771c1d4a837246edd8e7",
+      "kind": "uups"
     }
   ],
   "impls": {
@@ -895,6 +900,38 @@
               }
             ],
             "numberOfBytes": "96"
+          },
+          "t_uint256": {
+            "label": "uint256",
+            "numberOfBytes": "32"
+          }
+        },
+        "namespaces": {}
+      }
+    },
+    "7305ac0a24f809329aad1954fc71d7be1543cce610d5cd6bf3baf1a77b71255f": {
+      "address": "0xAA92e9412fc3f67c34e3E861b22985E90291eefb",
+      "txHash": "0x23700098d78d8d318aad0103eeaf3dd3d93f000f4d5afae130b09da61f7efce4",
+      "layout": {
+        "solcVersion": "0.8.27",
+        "storage": [
+          {
+            "label": "_versions",
+            "offset": 0,
+            "slot": "0",
+            "type": "t_mapping(t_bytes32,t_uint256)",
+            "contract": "EventArchive",
+            "src": "@spiko/erc-cross-chain-event-archive/src/EventArchive.sol:9"
+          }
+        ],
+        "types": {
+          "t_bytes32": {
+            "label": "bytes32",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_uint256)": {
+            "label": "mapping(bytes32 => uint256)",
+            "numberOfBytes": "32"
           },
           "t_uint256": {
             "label": "uint256",

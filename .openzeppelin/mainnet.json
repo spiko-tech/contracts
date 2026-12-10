@@ -85,6 +85,16 @@
       "address": "0x5ED5a75EEEd1934Ea060186e35187eaA73331366",
       "txHash": "0x1f2ddbb4d1389b673091055c586e3eeee5729ea66ef02405b75a1d6da8ba4ab3",
       "kind": "uups"
+    },
+    {
+      "address": "0xb520B1Cb4850e791d9C75aF87e205df048De89F0",
+      "txHash": "0x5575e850a590b36ed2a0c90cf94b1b534697a28652e0369dfe3c661749d4ac0c",
+      "kind": "uups"
+    },
+    {
+      "address": "0xED72850d52D1d5b6bD28C8768226949FC2A1Dd1B",
+      "txHash": "0xb0d5dd560af62d890ec0cb66f69ee6e8dedb5bd8a7c54871abbb5396a2e7c21a",
+      "kind": "uups"
     }
   ],
   "impls": {
@@ -902,6 +912,352 @@
           }
         },
         "namespaces": {}
+      }
+    },
+    "48adefbaadf67c574e62419df29c5ff8b3eb9cc99419d6de1e73a7e432834f9a": {
+      "address": "0x7121375dC1a31b8352eE535863F9f166203F2286",
+      "txHash": "0xbc4572732032bb1ab1399d27839e4b1827df2a76cc44ef3e5aa41214673bec06",
+      "layout": {
+        "solcVersion": "0.8.27",
+        "storage": [
+          {
+            "label": "_pairs",
+            "offset": 0,
+            "slot": "0",
+            "type": "t_mapping(t_bytes32,t_struct(Pair)14718_storage)",
+            "contract": "InstantRedemption",
+            "src": "contracts/token/InstantRedemption.sol:52"
+          },
+          {
+            "label": "_dailyLimit",
+            "offset": 0,
+            "slot": "1",
+            "type": "t_mapping(t_bytes32,t_mapping(t_address,t_uint256))",
+            "contract": "InstantRedemption",
+            "src": "contracts/token/InstantRedemption.sol:53"
+          },
+          {
+            "label": "_usage",
+            "offset": 0,
+            "slot": "2",
+            "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Usage)14723_storage))",
+            "contract": "InstantRedemption",
+            "src": "contracts/token/InstantRedemption.sol:54"
+          }
+        ],
+        "types": {
+          "t_bool": {
+            "label": "bool",
+            "numberOfBytes": "1"
+          },
+          "t_struct(InitializableStorage)838_storage": {
+            "label": "struct Initializable.InitializableStorage",
+            "members": [
+              {
+                "label": "_initialized",
+                "type": "t_uint64",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "_initializing",
+                "type": "t_bool",
+                "offset": 8,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_uint64": {
+            "label": "uint64",
+            "numberOfBytes": "8"
+          },
+          "t_address": {
+            "label": "address",
+            "numberOfBytes": "20"
+          },
+          "t_bytes32": {
+            "label": "bytes32",
+            "numberOfBytes": "32"
+          },
+          "t_contract(Oracle)14596": {
+            "label": "contract Oracle",
+            "numberOfBytes": "20"
+          },
+          "t_mapping(t_address,t_struct(Usage)14723_storage)": {
+            "label": "mapping(address => struct InstantRedemption.Usage)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_uint256)": {
+            "label": "mapping(address => uint256)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Usage)14723_storage))": {
+            "label": "mapping(bytes32 => mapping(address => struct InstantRedemption.Usage))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_mapping(t_address,t_uint256))": {
+            "label": "mapping(bytes32 => mapping(address => uint256))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_struct(Pair)14718_storage)": {
+            "label": "mapping(bytes32 => struct InstantRedemption.Pair)",
+            "numberOfBytes": "32"
+          },
+          "t_struct(Pair)14718_storage": {
+            "label": "struct InstantRedemption.Pair",
+            "members": [
+              {
+                "label": "oracle",
+                "type": "t_contract(Oracle)14596",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "oracleTTL",
+                "type": "t_uint48",
+                "offset": 20,
+                "slot": "0"
+              },
+              {
+                "label": "numerator",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "denominator",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "2"
+              }
+            ],
+            "numberOfBytes": "96"
+          },
+          "t_struct(Usage)14723_storage": {
+            "label": "struct InstantRedemption.Usage",
+            "members": [
+              {
+                "label": "day",
+                "type": "t_uint48",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "amount",
+                "type": "t_uint208",
+                "offset": 6,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_uint208": {
+            "label": "uint208",
+            "numberOfBytes": "26"
+          },
+          "t_uint256": {
+            "label": "uint256",
+            "numberOfBytes": "32"
+          },
+          "t_uint48": {
+            "label": "uint48",
+            "numberOfBytes": "6"
+          }
+        },
+        "namespaces": {
+          "erc7201:openzeppelin.storage.Initializable": [
+            {
+              "contract": "Initializable",
+              "label": "_initialized",
+              "type": "t_uint64",
+              "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:69",
+              "offset": 0,
+              "slot": "0"
+            },
+            {
+              "contract": "Initializable",
+              "label": "_initializing",
+              "type": "t_bool",
+              "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:73",
+              "offset": 8,
+              "slot": "0"
+            }
+          ]
+        }
+      }
+    },
+    "5fb05c41ed605dbc510335ff88d1d19f38a7f61626af5ad7b1b8a60f310a5166": {
+      "address": "0x605aAbB9c05E7D4857Aa4Ca208350B19ee74D6c5",
+      "txHash": "0x9f449f11b896dd16338c45c377cf8210a8f68554185f311d0eabcc89b9c00bb8",
+      "layout": {
+        "solcVersion": "0.8.27",
+        "storage": [
+          {
+            "label": "_pairs",
+            "offset": 0,
+            "slot": "0",
+            "type": "t_mapping(t_bytes32,t_struct(Pair)14718_storage)",
+            "contract": "InstantRedemption",
+            "src": "contracts/token/InstantRedemption.sol:57"
+          },
+          {
+            "label": "_dailyLimit",
+            "offset": 0,
+            "slot": "1",
+            "type": "t_mapping(t_bytes32,t_mapping(t_address,t_uint256))",
+            "contract": "InstantRedemption",
+            "src": "contracts/token/InstantRedemption.sol:58"
+          },
+          {
+            "label": "_usage",
+            "offset": 0,
+            "slot": "2",
+            "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Usage)14723_storage))",
+            "contract": "InstantRedemption",
+            "src": "contracts/token/InstantRedemption.sol:59"
+          }
+        ],
+        "types": {
+          "t_bool": {
+            "label": "bool",
+            "numberOfBytes": "1"
+          },
+          "t_struct(InitializableStorage)838_storage": {
+            "label": "struct Initializable.InitializableStorage",
+            "members": [
+              {
+                "label": "_initialized",
+                "type": "t_uint64",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "_initializing",
+                "type": "t_bool",
+                "offset": 8,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_uint64": {
+            "label": "uint64",
+            "numberOfBytes": "8"
+          },
+          "t_address": {
+            "label": "address",
+            "numberOfBytes": "20"
+          },
+          "t_bytes32": {
+            "label": "bytes32",
+            "numberOfBytes": "32"
+          },
+          "t_contract(Oracle)14596": {
+            "label": "contract Oracle",
+            "numberOfBytes": "20"
+          },
+          "t_mapping(t_address,t_struct(Usage)14723_storage)": {
+            "label": "mapping(address => struct InstantRedemption.Usage)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_address,t_uint256)": {
+            "label": "mapping(address => uint256)",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Usage)14723_storage))": {
+            "label": "mapping(bytes32 => mapping(address => struct InstantRedemption.Usage))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_mapping(t_address,t_uint256))": {
+            "label": "mapping(bytes32 => mapping(address => uint256))",
+            "numberOfBytes": "32"
+          },
+          "t_mapping(t_bytes32,t_struct(Pair)14718_storage)": {
+            "label": "mapping(bytes32 => struct InstantRedemption.Pair)",
+            "numberOfBytes": "32"
+          },
+          "t_struct(Pair)14718_storage": {
+            "label": "struct InstantRedemption.Pair",
+            "members": [
+              {
+                "label": "oracle",
+                "type": "t_contract(Oracle)14596",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "oracleTTL",
+                "type": "t_uint48",
+                "offset": 20,
+                "slot": "0"
+              },
+              {
+                "label": "numerator",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "1"
+              },
+              {
+                "label": "denominator",
+                "type": "t_uint256",
+                "offset": 0,
+                "slot": "2"
+              }
+            ],
+            "numberOfBytes": "96"
+          },
+          "t_struct(Usage)14723_storage": {
+            "label": "struct InstantRedemption.Usage",
+            "members": [
+              {
+                "label": "day",
+                "type": "t_uint48",
+                "offset": 0,
+                "slot": "0"
+              },
+              {
+                "label": "amount",
+                "type": "t_uint208",
+                "offset": 6,
+                "slot": "0"
+              }
+            ],
+            "numberOfBytes": "32"
+          },
+          "t_uint208": {
+            "label": "uint208",
+            "numberOfBytes": "26"
+          },
+          "t_uint256": {
+            "label": "uint256",
+            "numberOfBytes": "32"
+          },
+          "t_uint48": {
+            "label": "uint48",
+            "numberOfBytes": "6"
+          }
+        },
+        "namespaces": {
+          "erc7201:openzeppelin.storage.Initializable": [
+            {
+              "contract": "Initializable",
+              "label": "_initialized",
+              "type": "t_uint64",
+              "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:69",
+              "offset": 0,
+              "slot": "0"
+            },
+            {
+              "contract": "Initializable",
+              "label": "_initializing",
+              "type": "t_bool",
+              "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:73",
+              "offset": 8,
+              "slot": "0"
+            }
+          ]
+        }
       }
     }
   }
