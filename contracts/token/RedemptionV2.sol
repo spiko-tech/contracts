@@ -17,27 +17,6 @@ import { Oracle } from "../oracle/Oracle.sol";
 import { PermissionManaged } from "../permissions/PermissionManaged.sol";
 import { Token } from "./Token.sol";
 
-/**
- * @dev Redemption contract, superset of {Redemption}: every V1 function, event, getter and revert string is kept, so
- * the backend and {InstantRedemption} can target V2 unchanged.
- *
- * On top of V1, a redemption can opt into a receipt by sending `abi.encode(output, salt, true)` as `data`. The redeemer
- * then holds receiptTokens (a plain {Token}, one per input/output pair, whose allowlist restricts holders to the
- * borrower, the Morpho market and liquidators) and the fund proceeds are paid on-chain to this contract, then claimed:
- * - owner path ({claim}): the order owner burns the order's remaining receiptTokens and gets the remaining proceeds;
- * - bearer path ({claimAtReceiptNav}): any holder burns receiptTokens against a funded order at {receiptNav}.
- *
- * Accounting invariants, per pair:
- * - receiptToken supply = sum over unclaimed receipt orders of `minted - redeemedByBearers`;
- * - for each order, `paidToBearers <= proceeds`, and {claim} pays exactly `proceeds - paidToBearers`;
- * - `reserved[output]` = output owed by funded batches and not yet paid, checked against the balance at funding.
- *
- * receiptTokens are fungible per pair: a bearer can burn tokens minted by any order against any funded order. If the
- * NAV falls below the receipt price, the orders whose proceeds are short end up claimed last. Ops should cut
- * {receiptNav} before {markFunded} in that case.
- *
- * This contract needs the `burn` permission on every input token, and `mint` and `burn` on every receiptToken.
- */
 /// @custom:security-contact security@spiko.tech
 contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUPSUpgradeable, Multicall {
     using EnumerableSet for EnumerableSet.AddressSet;
@@ -50,7 +29,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         PENDING,
         EXECUTED,
         CANCELED,
-        CLAIMED // V2: receipt order paid out through {claim}
+        CLAIMED
     }
 
     struct Details {
@@ -59,28 +38,27 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     }
 
     struct Receipt {
-        uint104 minted; // receiptTokens minted at initiation, 0 for a V1-style order
-        uint104 redeemedByBearers; // receiptTokens burned through {claimAtReceiptNav}
-        uint48 navDate; // oracle timepoint of the NAV used at execution
-        uint104 proceeds; // output owed for the order, set at execution
-        uint104 paidToBearers; // output paid through {claimAtReceiptNav}
+        uint104 minted;
+        uint104 redeemedByBearers;
+        uint48 navDate;
+        uint104 proceeds;
+        uint104 paidToBearers;
     }
 
     struct ReceiptConfig {
-        Token receiptToken; // address(0): receipts not configured for the pair
-        uint96 receiptNav; // output paid per receiptToken by {claimAtReceiptNav}, 18 decimals
-        Oracle oracle; // input NAV, quoted in the output currency
+        Token receiptToken;
+        uint96 receiptNav;
+        Oracle oracle;
         uint8 outputDecimals;
-        uint8 scaleDecimals; // input decimals + oracle decimals
+        uint8 scaleDecimals;
     }
 
     struct Batch {
-        uint208 proceeds; // sum of the proceeds of the receipt orders executed at this NAV date
-        uint48 fundedAt; // 0 until {markFunded}
+        uint208 proceeds;
+        uint48 fundedAt;
     }
 
     uint48 public constant MAX_DELAY = 14 days;
-    /// @dev Bearers can claim an order only this long after its batch is funded, so the owner can claim it first.
     uint48 public constant OWNER_CLAIM_PERIOD = 1 days;
     uint256 private constant NAV_UNIT = 1e18;
 
@@ -91,7 +69,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     mapping(bytes32 id => Receipt) private _receipts;
     mapping(IERC20 input => mapping(address output => ReceiptConfig)) private _receiptConfigs;
     mapping(IERC20 input => mapping(address output => mapping(uint48 navDate => Batch))) public batches;
-    mapping(address output => uint256) public reserved; // output held for funded batches and not yet claimed
+    mapping(address output => uint256) public reserved;
 
     event RedemptionInitiated(
         bytes32 indexed id,
@@ -152,7 +130,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         return _receiptConfigs[input][output];
     }
 
-    /// @dev Price feed for the Morpho oracle adapter.
     function receiptNav(IERC20 input, address output) external view returns (uint256) {
         return _receiptConfigs[input][output].receiptNav;
     }
@@ -160,7 +137,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     /****************************************************************************************************************
      *                                            Redemption operations                                             *
      ****************************************************************************************************************/
-    /// @dev `data` is `abi.encode(output, salt)` as in V1, or `abi.encode(output, salt, true)` to request a receipt.
     function onTransferReceived(
         address user,
         address /* from */,
@@ -184,8 +160,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         return IERC1363Receiver.onTransferReceived.selector;
     }
 
-    /// @dev Receipt orders also record their proceeds at the latest NAV of the pair oracle (NAV D), and stay executable
-    /// after the deadline since their receiptTokens may not be available to {cancelRedemption}.
     function executeRedemption(
         address user,
         Token input,
@@ -200,7 +174,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         Receipt storage receipt = _receipts[id];
         bool withReceipt = receipt.minted != 0;
         require(order.status == Status.PENDING, "Operation is not pending");
-        // receipt orders cannot be canceled once their receiptTokens circulate, so they stay executable
         require(withReceipt || order.deadline > block.timestamp, "Deadline passed");
         order.status = Status.EXECUTED;
 
@@ -211,9 +184,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit RedemptionExecuted(id, data);
     }
 
-    /**
-     * @dev Receipt orders burn the receiptTokens from `user`, so they must be out of the Morpho market first.
-     */
     function cancelRedemption(address user, Token input, address output, uint256 inputValue, bytes32 salt) external {
         bytes32 id = hashRedemptionId(user, input, output, inputValue, salt);
 
@@ -230,7 +200,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit RedemptionCanceled(id);
     }
 
-    /// @dev Owner path. Burns the order's remaining receiptTokens from the caller and pays it the remaining proceeds.
     function claim(Token input, address output, uint256 inputValue, bytes32 salt) external returns (uint256 paid) {
         bytes32 id = hashRedemptionId(msg.sender, input, output, inputValue, salt);
         Receipt memory receipt = _receipts[id];
@@ -244,8 +213,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit RedemptionClaimed(id, msg.sender, burned, paid);
     }
 
-    /// @dev Bearer path, open {OWNER_CLAIM_PERIOD} after funding. Burns `amount` receiptTokens from the caller and pays
-    /// it `amount x receiptNav`, capped at the order's remaining proceeds. The order stays open for its owner.
     function claimAtReceiptNav(
         address user,
         Token input,
@@ -260,7 +227,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     /****************************************************************************************************************
      *                                             Operator operations                                              *
      ****************************************************************************************************************/
-    /// @dev OPERATOR: the proceeds of `navDate` are in this contract. Opens {claim} and {claimAtReceiptNav}.
     function markFunded(IERC20 input, address output, uint48 navDate) external restricted {
         Batch storage batch = batches[input][output][navDate];
         (uint256 proceeds, uint48 fundedAt) = (batch.proceeds, batch.fundedAt);
@@ -276,11 +242,10 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit BatchFunded(input, output, navDate, proceeds);
     }
 
-    /// @dev OPERATOR: lower the receipt price. `newNav` must be positive and not above the current one.
     function cutReceiptNav(IERC20 input, address output, uint256 newNav) external restricted {
         ReceiptConfig storage config = _receiptConfigs[input][output];
         require(newNav != 0 && newNav <= config.receiptNav, InvalidReceiptNav(newNav));
-        config.receiptNav = uint96(newNav); // fits: bounded by the current uint96 value
+        config.receiptNav = uint96(newNav);
 
         emit ReceiptNavCut(input, output, newNav);
     }
@@ -304,10 +269,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit MinimumUpdated(input, amount);
     }
 
-    /**
-     * @dev The receiptToken of a pair is set once, so that open orders can always be claimed and canceled. The oracle
-     * can be replaced. New receipt orders on a pair stop when its output is unregistered.
-     */
     function setReceiptConfig(IERC20 input, address output, Token receiptToken, Oracle oracle) external restricted {
         ReceiptConfig storage config = _receiptConfigs[input][output];
         Token current = config.receiptToken;
@@ -324,9 +285,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit ReceiptConfigUpdated(input, output, receiptToken, oracle);
     }
 
-    /**
-     * @dev ADMIN: recover tokens above what funded batches owe, e.g. overfunding or rounding dust.
-     */
     function withdraw(IERC20 token, address to, uint256 amount) external restricted {
         uint256 available = token.balanceOf(address(this)) - reserved[address(token)];
         require(amount <= available, InsufficientFunds(address(token), available, amount));
@@ -336,10 +294,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     /****************************************************************************************************************
      *                                                   Internal                                                   *
      ****************************************************************************************************************/
-    /**
-     * @dev Mints `value` at the latest NAV, divided by the receipt price, so the receiptTokens are worth the estimated
-     * proceeds at {receiptNav}.
-     */
     function _mintReceipt(bytes32 id, address user, IERC20 input, address output, uint256 value) private {
         ReceiptConfig memory config = _receiptConfigs[input][output];
         require(address(config.receiptToken) != address(0), ReceiptsDisabled(input, output));
@@ -359,9 +313,6 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit ReceiptMinted(id, user, minted);
     }
 
-    /**
-     * @dev Books the order's proceeds at the latest NAV (NAV D) into the batch of that NAV date.
-     */
     function _recordProceeds(Receipt storage receipt, IERC20 input, address output, uint256 inputValue) private {
         ReceiptConfig storage config = _receiptConfigs[input][output];
         (, int256 price, , uint256 updatedAt, ) = config.oracle.latestRoundData();
