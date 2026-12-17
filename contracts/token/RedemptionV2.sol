@@ -38,28 +38,24 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     }
 
     struct Receipt {
-        uint104 minted;
-        uint104 redeemedByBearers;
-        uint48 navDate;
-        uint104 proceeds;
-        uint104 paidToBearers;
+        uint128 minted;
+        uint128 proceeds;
     }
 
     struct ReceiptConfig {
         Token receiptToken;
         uint96 receiptNav;
         Oracle oracle;
-        uint8 outputDecimals;
-        uint8 scaleDecimals;
+        uint16 cutBps;
+        uint64 cutRound;
     }
 
-    struct Batch {
-        uint208 proceeds;
-        uint48 fundedAt;
+    struct Pair {
+        IERC20 input;
+        address output;
     }
 
     uint48 public constant MAX_DELAY = 14 days;
-    uint48 public constant OWNER_CLAIM_PERIOD = 1 days;
     uint256 private constant NAV_UNIT = 1e18;
 
     mapping(bytes32 => Details) public details;
@@ -68,8 +64,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
 
     mapping(bytes32 id => Receipt) private _receipts;
     mapping(IERC20 input => mapping(address output => ReceiptConfig)) private _receiptConfigs;
-    mapping(IERC20 input => mapping(address output => mapping(uint48 navDate => Batch))) public batches;
-    mapping(address output => uint256) public reserved;
+    mapping(address receiptToken => Pair) private _receiptPairs;
 
     event RedemptionInitiated(
         bytes32 indexed id,
@@ -83,22 +78,30 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     event RedemptionCanceled(bytes32 indexed id);
     event EnableOutput(IERC20 indexed input, address output, bool enable);
     event MinimumUpdated(IERC20 indexed input, uint256 amount);
-    event ReceiptMinted(bytes32 indexed id, address indexed user, uint256 amount);
-    event ReceiptConfigUpdated(IERC20 indexed input, address indexed output, Token receiptToken, Oracle oracle);
-    event ReceiptNavCut(IERC20 indexed input, address indexed output, uint256 receiptNav);
-    event BatchFunded(IERC20 indexed input, address indexed output, uint48 indexed navDate, uint256 proceeds);
-    event RedemptionClaimed(bytes32 indexed id, address indexed bearer, uint256 burned, uint256 paid);
+    event ProceedsRecorded(bytes32 indexed id, uint256 proceeds);
+    event ReceiptConfigUpdated(
+        IERC20 indexed input,
+        address indexed output,
+        Token receiptToken,
+        Oracle oracle,
+        uint16 cutBps
+    );
+    event RedemptionClaimed(bytes32 indexed id);
+    event ReceiptRedeemed(
+        IERC20 indexed input,
+        address indexed output,
+        address indexed bearer,
+        uint256 burned,
+        uint256 paid
+    );
 
     error ReceiptsDisabled(IERC20 input, address output);
     error ReceiptTokenLocked(IERC20 input, address output, Token receiptToken);
     error ReceiptTooSmall();
-    error InvalidReceiptNav(uint256 receiptNav);
-    error BatchAlreadyFunded(IERC20 input, address output, uint48 navDate);
-    error BatchNotFunded(IERC20 input, address output, uint48 navDate);
-    error EmptyBatch(IERC20 input, address output, uint48 navDate);
-    error InsufficientFunds(address output, uint256 balance, uint256 required);
-    error ReceiptAmountExceeded(bytes32 id, uint256 amount, uint256 available);
-    error ZeroPayout(bytes32 id);
+    error InvalidCutBps(uint16 cutBps);
+    error ReceiptNotCancelable(bytes32 id);
+    error InvalidReceiptAmount(bytes32 id, uint256 amount, uint256 minted);
+    error ZeroPayout();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor(IAuthority _authority) PermissionManaged(_authority) {
@@ -131,7 +134,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     }
 
     function receiptNav(IERC20 input, address output) external view returns (uint256) {
-        return _receiptConfigs[input][output].receiptNav;
+        return _receiptNav(_receiptConfigs[input][output]);
     }
 
     /****************************************************************************************************************
@@ -143,6 +146,12 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         uint256 value,
         bytes calldata data
     ) external returns (bytes4) {
+        Pair memory pair = _receiptPairs[msg.sender];
+        if (pair.output != address(0)) {
+            _claim(user, pair.input, pair.output, value, data);
+            return IERC1363Receiver.onTransferReceived.selector;
+        }
+
         IERC20 input = IERC20(msg.sender);
         (address output, bytes32 salt) = abi.decode(data, (address, bytes32));
 
@@ -177,7 +186,11 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         require(withReceipt || order.deadline > block.timestamp, "Deadline passed");
         order.status = Status.EXECUTED;
 
-        if (withReceipt) _recordProceeds(receipt, input, output, inputValue);
+        if (withReceipt) {
+            uint256 proceeds = _quote(_receiptConfigs[input][output].oracle, input, output, inputValue);
+            receipt.proceeds = proceeds.toUint128();
+            emit ProceedsRecorded(id, proceeds);
+        }
 
         input.burn(address(this), inputValue);
 
@@ -189,65 +202,13 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
 
         Details storage order = details[id];
         require(order.status == Status.PENDING, "Operation is not pending");
-        require(order.deadline <= block.timestamp, "Deadline not passed");
+        require(msg.sender == user || order.deadline <= block.timestamp, "Deadline not passed");
+        require(_receipts[id].minted == 0, ReceiptNotCancelable(id));
         order.status = Status.CANCELED;
-
-        uint256 minted = _receipts[id].minted;
-        if (minted != 0) _receiptConfigs[input][output].receiptToken.burn(user, minted);
 
         IERC20(input).safeTransfer(user, inputValue);
 
         emit RedemptionCanceled(id);
-    }
-
-    function claim(Token input, address output, uint256 inputValue, bytes32 salt) external returns (uint256 paid) {
-        bytes32 id = hashRedemptionId(msg.sender, input, output, inputValue, salt);
-        Receipt memory receipt = _receipts[id];
-        _checkClaimable(id, input, output, receipt.navDate, 0);
-
-        details[id].status = Status.CLAIMED;
-        uint256 burned = receipt.minted - receipt.redeemedByBearers;
-        paid = receipt.proceeds - receipt.paidToBearers;
-
-        _settle(input, output, burned, paid);
-        emit RedemptionClaimed(id, msg.sender, burned, paid);
-    }
-
-    function claimAtReceiptNav(
-        address user,
-        Token input,
-        address output,
-        uint256 inputValue,
-        bytes32 salt,
-        uint256 amount
-    ) external returns (uint256 paid) {
-        return _claimAtReceiptNav(hashRedemptionId(user, input, output, inputValue, salt), input, output, amount);
-    }
-
-    /****************************************************************************************************************
-     *                                             Operator operations                                              *
-     ****************************************************************************************************************/
-    function markFunded(IERC20 input, address output, uint48 navDate) external restricted {
-        Batch storage batch = batches[input][output][navDate];
-        (uint256 proceeds, uint48 fundedAt) = (batch.proceeds, batch.fundedAt);
-        require(fundedAt == 0, BatchAlreadyFunded(input, output, navDate));
-        require(proceeds != 0, EmptyBatch(input, output, navDate));
-        batch.fundedAt = block.timestamp.toUint48();
-
-        uint256 required = reserved[output] + proceeds;
-        uint256 balance = IERC20(output).balanceOf(address(this));
-        require(balance >= required, InsufficientFunds(output, balance, required));
-        reserved[output] = required;
-
-        emit BatchFunded(input, output, navDate, proceeds);
-    }
-
-    function cutReceiptNav(IERC20 input, address output, uint256 newNav) external restricted {
-        ReceiptConfig storage config = _receiptConfigs[input][output];
-        require(newNav != 0 && newNav <= config.receiptNav, InvalidReceiptNav(newNav));
-        config.receiptNav = uint96(newNav);
-
-        emit ReceiptNavCut(input, output, newNav);
     }
 
     /****************************************************************************************************************
@@ -269,7 +230,13 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         emit MinimumUpdated(input, amount);
     }
 
-    function setReceiptConfig(IERC20 input, address output, Token receiptToken, Oracle oracle) external restricted {
+    function setReceiptConfig(
+        IERC20 input,
+        address output,
+        Token receiptToken,
+        Oracle oracle,
+        uint16 cutBps
+    ) external restricted {
         ReceiptConfig storage config = _receiptConfigs[input][output];
         Token current = config.receiptToken;
         require(
@@ -277,17 +244,27 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
             ReceiptTokenLocked(input, output, current)
         );
 
-        if (address(current) == address(0)) (config.receiptToken, config.receiptNav) = (receiptToken, uint96(NAV_UNIT));
-        config.oracle = oracle;
-        config.outputDecimals = IERC20Metadata(output).decimals();
-        config.scaleDecimals = IERC20Metadata(address(input)).decimals() + oracle.decimals();
+        require(cutBps < 10_000, InvalidCutBps(cutBps));
 
-        emit ReceiptConfigUpdated(input, output, receiptToken, oracle);
+        // Freeze the cuts accrued so far before the oracle or the rate changes.
+        if (address(current) == address(0)) {
+            Pair storage pair = _receiptPairs[address(receiptToken)];
+            require(pair.output == address(0), ReceiptTokenLocked(pair.input, pair.output, receiptToken));
+            (pair.input, pair.output) = (input, output);
+            config.receiptNav = uint96(NAV_UNIT);
+        } else {
+            config.receiptNav = uint96(_receiptNav(config));
+        }
+        (uint80 round, , , , ) = oracle.latestRoundData();
+        config.receiptToken = receiptToken;
+        config.oracle = oracle;
+        config.cutBps = cutBps;
+        config.cutRound = uint64(round);
+
+        emit ReceiptConfigUpdated(input, output, receiptToken, oracle, cutBps);
     }
 
     function withdraw(IERC20 token, address to, uint256 amount) external restricted {
-        uint256 available = token.balanceOf(address(this)) - reserved[address(token)];
-        require(amount <= available, InsufficientFunds(address(token), available, amount));
         token.safeTransfer(to, amount);
     }
 
@@ -298,81 +275,53 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         ReceiptConfig memory config = _receiptConfigs[input][output];
         require(address(config.receiptToken) != address(0), ReceiptsDisabled(input, output));
 
-        uint256 estimate = _toOutput(
-            value,
-            config.oracle.getLatestPrice().toUint256(),
-            config.outputDecimals,
-            config.scaleDecimals
-        );
-        uint256 minted = estimate.mulDiv(NAV_UNIT, config.receiptNav);
+        uint256 minted = _quote(config.oracle, input, output, value).mulDiv(NAV_UNIT, _receiptNav(config));
         require(minted != 0, ReceiptTooSmall());
 
-        _receipts[id].minted = minted.toUint104();
+        _receipts[id].minted = minted.toUint128();
         config.receiptToken.mint(user, minted);
-
-        emit ReceiptMinted(id, user, minted);
     }
 
-    function _recordProceeds(Receipt storage receipt, IERC20 input, address output, uint256 inputValue) private {
-        ReceiptConfig storage config = _receiptConfigs[input][output];
-        (, int256 price, , uint256 updatedAt, ) = config.oracle.latestRoundData();
-        uint48 navDate = updatedAt.toUint48();
+    function _receiptNav(ReceiptConfig memory config) private view returns (uint256 nav) {
+        nav = config.receiptNav;
+        if (config.cutBps == 0) return nav;
 
-        Batch storage batch = batches[input][output][navDate];
-        require(batch.fundedAt == 0, BatchAlreadyFunded(input, output, navDate));
-
-        uint256 proceeds = _toOutput(inputValue, price.toUint256(), config.outputDecimals, config.scaleDecimals);
-        batch.proceeds += proceeds.toUint208();
-        (receipt.navDate, receipt.proceeds) = (navDate, proceeds.toUint104());
+        // One cut per NAV published since cutRound: nav * (1 - cutBps)^cuts, by squaring.
+        (uint80 round, , , , ) = config.oracle.latestRoundData();
+        uint256 factor = NAV_UNIT - uint256(config.cutBps) * 1e14;
+        for (uint256 cuts = round - config.cutRound; cuts != 0; cuts >>= 1) {
+            if (cuts & 1 == 1) nav = nav.mulDiv(factor, NAV_UNIT);
+            factor = factor.mulDiv(factor, NAV_UNIT);
+        }
     }
 
-    function _claimAtReceiptNav(
-        bytes32 id,
-        IERC20 input,
-        address output,
-        uint256 amount
-    ) private returns (uint256 paid) {
-        Receipt memory receipt = _receipts[id];
-        _checkClaimable(id, input, output, receipt.navDate, OWNER_CLAIM_PERIOD);
+    function _claim(address user, IERC20 input, address output, uint256 value, bytes calldata data) private {
+        uint256 paid;
+        if (data.length == 0) {
+            paid = value.mulDiv(_receiptNav(_receiptConfigs[input][output]), NAV_UNIT);
+            emit ReceiptRedeemed(input, output, user, value, paid);
+        } else {
+            (uint256 inputValue, bytes32 salt) = abi.decode(data, (uint256, bytes32));
+            bytes32 id = hashRedemptionId(user, input, output, inputValue, salt);
+            Receipt memory receipt = _receipts[id];
+            require(details[id].status == Status.EXECUTED, "Operation is not executed");
+            require(value == receipt.minted, InvalidReceiptAmount(id, value, receipt.minted));
+            details[id].status = Status.CLAIMED;
+            paid = receipt.proceeds;
+            emit RedemptionClaimed(id);
+        }
+        require(paid != 0, ZeroPayout());
 
-        uint256 available = receipt.minted - receipt.redeemedByBearers;
-        require(amount <= available, ReceiptAmountExceeded(id, amount, available));
-
-        paid = Math.min(
-            amount.mulDiv(_receiptConfigs[input][output].receiptNav, NAV_UNIT),
-            receipt.proceeds - receipt.paidToBearers
-        );
-        require(paid != 0, ZeroPayout(id));
-
-        Receipt storage stored = _receipts[id];
-        (stored.redeemedByBearers, stored.paidToBearers) = (
-            (receipt.redeemedByBearers + amount).toUint104(),
-            (receipt.paidToBearers + paid).toUint104()
-        );
-
-        _settle(input, output, amount, paid);
-        emit RedemptionClaimed(id, msg.sender, amount, paid);
+        Token(msg.sender).burn(address(this), value);
+        IERC20(output).safeTransfer(user, paid);
     }
 
-    function _checkClaimable(bytes32 id, IERC20 input, address output, uint48 navDate, uint256 delay) private view {
-        require(details[id].status == Status.EXECUTED, "Operation is not executed");
-        uint256 fundedAt = batches[input][output][navDate].fundedAt;
-        require(fundedAt != 0 && fundedAt + delay <= block.timestamp, BatchNotFunded(input, output, navDate));
-    }
-
-    function _settle(IERC20 input, address output, uint256 burned, uint256 paid) private {
-        reserved[output] -= paid;
-        _receiptConfigs[input][output].receiptToken.burn(msg.sender, burned);
-        IERC20(output).safeTransfer(msg.sender, paid);
-    }
-
-    function _toOutput(
-        uint256 value,
-        uint256 price,
-        uint8 outputDecimals,
-        uint8 scaleDecimals
-    ) private pure returns (uint256) {
-        return value.mulDiv(price * uint256(10) ** outputDecimals, uint256(10) ** scaleDecimals);
+    function _quote(Oracle oracle, IERC20 input, address output, uint256 value) private view returns (uint256) {
+        return
+            value.mulDiv(
+                oracle.getLatestPrice().toUint256() * uint256(10) ** IERC20Metadata(output).decimals(),
+                uint256(10) ** (IERC20Metadata(address(input)).decimals() + oracle.decimals())
+            );
     }
 
     /****************************************************************************************************************
