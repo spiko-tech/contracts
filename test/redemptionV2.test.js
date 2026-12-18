@@ -122,7 +122,7 @@ describe('RedemptionV2', function () {
       await expect(tx)
         .to.emit(this.v2, 'RedemptionExecuted')
         .withArgs(this.id, '0x')
-        .to.not.emit(this.v2, 'ProceedsRecorded');
+        .to.not.emit(this.v2, 'ReceiptPriced');
       await expect(tx).to.changeTokenBalance(this.contracts.token, this.v2, -amount);
 
       expect((await this.v2.details(this.id)).status).to.equal(STATUS.EXECUTED);
@@ -159,6 +159,7 @@ describe('RedemptionV2', function () {
     it('mints receiptTokens at the latest NAV', async function () {
       const tx = this.request(true);
       await expect(tx).to.emit(this.receipt, 'Transfer').withArgs(ethers.ZeroAddress, this.accounts.alice, this.minted);
+      await expect(tx).to.emit(this.v2, 'ReceiptCreated').withArgs(this.id, this.minted);
       await expect(tx).to.changeTokenBalance(this.receipt, this.accounts.alice, this.minted);
     });
 
@@ -201,7 +202,7 @@ describe('RedemptionV2', function () {
       });
 
       it('records proceeds at NAV D', async function () {
-        await expect(this.executeTx).to.emit(this.v2, 'ProceedsRecorded').withArgs(this.id, proceeds);
+        await expect(this.executeTx).to.emit(this.v2, 'ReceiptPriced').withArgs(this.id, proceeds);
         await expect(this.v2.receipts(this.id)).to.eventually.deep.equal([this.minted, proceeds]);
       });
 
@@ -227,7 +228,7 @@ describe('RedemptionV2', function () {
 
         it('owner claim pays the exact proceeds', async function () {
           const tx = this.claim();
-          await expect(tx).to.emit(this.v2, 'RedemptionClaimed').withArgs(this.id);
+          await expect(tx).to.emit(this.v2, 'ReceiptClaimed').withArgs(this.id);
           await expect(tx).to.changeTokenBalances(this.stable, [this.accounts.alice, this.v2], [proceeds, -proceeds]);
           await expect(tx).to.changeTokenBalance(this.receipt, this.accounts.alice, -this.minted);
 

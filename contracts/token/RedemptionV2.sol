@@ -78,7 +78,8 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     event RedemptionCanceled(bytes32 indexed id);
     event EnableOutput(IERC20 indexed input, address output, bool enable);
     event MinimumUpdated(IERC20 indexed input, uint256 amount);
-    event ProceedsRecorded(bytes32 indexed id, uint256 proceeds);
+    event ReceiptCreated(bytes32 indexed id, uint256 minted);
+    event ReceiptPriced(bytes32 indexed id, uint256 proceeds);
     event ReceiptConfigUpdated(
         IERC20 indexed input,
         address indexed output,
@@ -86,7 +87,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         Oracle oracle,
         uint16 cutBps
     );
-    event RedemptionClaimed(bytes32 indexed id);
+    event ReceiptClaimed(bytes32 indexed id);
     event ReceiptRedeemed(
         IERC20 indexed input,
         address indexed output,
@@ -189,7 +190,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         if (withReceipt) {
             uint256 proceeds = _quote(_receiptConfigs[input][output].oracle, input, output, inputValue);
             receipt.proceeds = proceeds.toUint128();
-            emit ProceedsRecorded(id, proceeds);
+            emit ReceiptPriced(id, proceeds);
         }
 
         input.burn(address(this), inputValue);
@@ -279,6 +280,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         require(minted != 0, ReceiptTooSmall());
 
         _receipts[id].minted = minted.toUint128();
+        emit ReceiptCreated(id, minted);
         config.receiptToken.mint(user, minted);
     }
 
@@ -308,7 +310,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
             require(value == receipt.minted, InvalidReceiptAmount(id, value, receipt.minted));
             details[id].status = Status.CLAIMED;
             paid = receipt.proceeds;
-            emit RedemptionClaimed(id);
+            emit ReceiptClaimed(id);
         }
         require(paid != 0, ZeroPayout());
 
