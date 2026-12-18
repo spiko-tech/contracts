@@ -91,7 +91,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
     event ReceiptRedeemed(
         IERC20 indexed input,
         address indexed output,
-        address indexed bearer,
+        address indexed user,
         uint256 burned,
         uint256 paid
     );
@@ -126,7 +126,7 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         return keccak256(abi.encodePacked(user, input, output, inputValue, salt));
     }
 
-    function receipts(bytes32 id) external view returns (Receipt memory) {
+    function receipt(bytes32 id) external view returns (Receipt memory) {
         return _receipts[id];
     }
 
@@ -181,15 +181,15 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         bytes32 id = hashRedemptionId(user, input, output, inputValue, salt);
 
         Details storage order = details[id];
-        Receipt storage receipt = _receipts[id];
-        bool withReceipt = receipt.minted != 0;
+        Receipt storage rcpt = _receipts[id];
+        bool withReceipt = rcpt.minted != 0;
         require(order.status == Status.PENDING, "Operation is not pending");
         require(withReceipt || order.deadline > block.timestamp, "Deadline passed");
         order.status = Status.EXECUTED;
 
         if (withReceipt) {
             uint256 proceeds = _quote(_receiptConfigs[input][output].oracle, input, output, inputValue);
-            receipt.proceeds = proceeds.toUint128();
+            rcpt.proceeds = proceeds.toUint128();
             emit ReceiptPriced(id, proceeds);
         }
 
@@ -305,11 +305,11 @@ contract RedemptionV2 is IERC1363Receiver, Initializable, PermissionManaged, UUP
         } else {
             (uint256 inputValue, bytes32 salt) = abi.decode(data, (uint256, bytes32));
             bytes32 id = hashRedemptionId(user, input, output, inputValue, salt);
-            Receipt memory receipt = _receipts[id];
+            Receipt memory rcpt = _receipts[id];
             require(details[id].status == Status.EXECUTED, "Operation is not executed");
-            require(value == receipt.minted, InvalidReceiptAmount(id, value, receipt.minted));
+            require(value == rcpt.minted, InvalidReceiptAmount(id, value, rcpt.minted));
             details[id].status = Status.CLAIMED;
-            paid = receipt.proceeds;
+            paid = rcpt.proceeds;
             emit ReceiptClaimed(id);
         }
         require(paid != 0, ZeroPayout());

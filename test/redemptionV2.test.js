@@ -126,7 +126,7 @@ describe('RedemptionV2', function () {
       await expect(tx).to.changeTokenBalance(this.contracts.token, this.v2, -amount);
 
       expect((await this.v2.details(this.id)).status).to.equal(STATUS.EXECUTED);
-      expect((await this.v2.receipts(this.id)).minted).to.equal(0n);
+      expect((await this.v2.receipt(this.id)).minted).to.equal(0n);
       await expect(this.claim(0n)).to.be.revertedWithCustomError(this.v2, 'ZeroPayout');
     });
 
@@ -166,7 +166,7 @@ describe('RedemptionV2', function () {
     it('divides by the receipt price', async function () {
       const nav = await this.cut();
       await this.request(true);
-      expect((await this.v2.receipts(this.id)).minted).to.equal((estimate * NAV_UNIT) / nav);
+      expect((await this.v2.receipt(this.id)).minted).to.equal((estimate * NAV_UNIT) / nav);
     });
 
     it('rejects receipts on an unconfigured pair', async function () {
@@ -203,7 +203,7 @@ describe('RedemptionV2', function () {
 
       it('records proceeds at NAV D', async function () {
         await expect(this.executeTx).to.emit(this.v2, 'ReceiptPriced').withArgs(this.id, proceeds);
-        await expect(this.v2.receipts(this.id)).to.eventually.deep.equal([this.minted, proceeds]);
+        await expect(this.v2.receipt(this.id)).to.eventually.deep.equal([this.minted, proceeds]);
       });
 
       it('cannot be claimed before the cash is in the contract', async function () {
