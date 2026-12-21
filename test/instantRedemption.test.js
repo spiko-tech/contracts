@@ -1,5 +1,5 @@
 const { expect } = require('chai');
-const { ethers } = require('hardhat');
+const { ethers, upgrades } = require('hardhat');
 const { loadFixture, time } = require('@nomicfoundation/hardhat-network-helpers');
 const { deploy } = require('@amxx/hre/scripts');
 const { Enum, combine } = require('./helpers');
@@ -56,7 +56,10 @@ describe('InstantRedemption', function () {
       this.contracts.manager.getRequirements(this.ir, this.ir.interface.getFunction(fn).selector);
 
     await expect(requirements('redeem')).to.eventually.equal(combine(this.MASKS.admin, this.MASKS['instant-redeemer']));
-    for (const fn of ['setPair', 'removePair', 'setDailyLimit', 'withdraw', 'upgradeToAndCall']) {
+    await expect(requirements('withdraw')).to.eventually.equal(
+      combine(this.MASKS.admin, this.MASKS['spiko-finance-treasury-manager'])
+    );
+    for (const fn of ['setPair', 'removePair', 'setDailyLimit', 'upgradeToAndCall']) {
       await expect(requirements(fn)).to.eventually.equal(combine(this.MASKS.admin));
     }
   });
@@ -394,7 +397,6 @@ describe('InstantRedemption', function () {
         ['setPair', [this.contracts.token, this.stable, this.contracts.oracle, oracleTTL]],
         ['removePair', [this.contracts.token, this.stable]],
         ['setDailyLimit', [this.contracts.token, this.stable, this.accounts.other, 1n]],
-        ['withdraw', [this.stable, this.accounts.other, 1n]],
       ]) {
         await expect(other[fn](...args))
           .to.be.revertedWithCustomError(this.ir, 'RestrictedAccess')
@@ -425,6 +427,96 @@ describe('InstantRedemption', function () {
         [this.ir, this.accounts.admin],
         [-formatStable('9999'), formatStable('9999')]
       );
+    });
+  });
+
+  describe('Spiko Finance treasury manager', function () {
+    const role = 'spiko-finance-treasury-manager';
+
+    beforeEach(async function () {
+      this.withdrawSelector = this.ir.interface.getFunction('withdraw').selector;
+    });
+
+    it('role is managed by admin and held by a dedicated account', async function () {
+      await expect(this.contracts.manager.getGroupAdmins(this.IDS[role])).to.eventually.equal(
+        combine(this.MASKS.admin)
+      );
+      await expect(this.contracts.manager.getGroups(this.accounts.financeTreasury)).to.eventually.equal(
+        combine(this.MASKS.public, this.MASKS[role])
+      );
+    });
+
+    it('withdraws part of the buffer', async function () {
+      await expect(
+        this.ir.connect(this.accounts.financeTreasury).withdraw(this.stable, this.accounts.other, formatStable('2500'))
+      ).to.changeTokenBalances(
+        this.stable,
+        [this.ir, this.accounts.other],
+        [-formatStable('2500'), formatStable('2500')]
+      );
+      await expect(this.stable.balanceOf(this.ir)).to.eventually.equal(formatStable('7500'));
+    });
+
+    it('withdraws the full balance with the max amount', async function () {
+      await expect(
+        this.ir.connect(this.accounts.financeTreasury).withdraw(this.stable, this.accounts.other, ethers.MaxUint256)
+      ).to.changeTokenBalances(
+        this.stable,
+        [this.ir, this.accounts.other],
+        [-formatStable('10000'), formatStable('10000')]
+      );
+      await expect(this.stable.balanceOf(this.ir)).to.eventually.equal(0n);
+    });
+
+    it('cannot configure, upgrade or redeem', async function () {
+      const implementation = await upgrades.erc1967.getImplementationAddress(this.ir.target);
+      const financeTreasury = this.ir.connect(this.accounts.financeTreasury);
+      for (const [fn, args] of [
+        ['setPair', [this.contracts.token, this.stable, this.contracts.oracle, oracleTTL]],
+        ['removePair', [this.contracts.token, this.stable]],
+        ['setDailyLimit', [this.contracts.token, this.stable, this.accounts.financeTreasury, formatStable('5000')]],
+        ['upgradeToAndCall', [implementation, '0x']],
+        [
+          'redeem',
+          [this.contracts.token, this.stable, formatToken('1000'), this.accounts.financeTreasury, 0n, randomSalt()],
+        ],
+      ]) {
+        await expect(financeTreasury[fn](...args))
+          .to.be.revertedWithCustomError(this.ir, 'RestrictedAccess')
+          .withArgs(this.accounts.financeTreasury, this.ir, this.ir.interface.getFunction(fn).selector);
+      }
+    });
+
+    it('account without the role cannot withdraw', async function () {
+      await expect(this.ir.connect(this.accounts.other).withdraw(this.stable, this.accounts.other, 1n))
+        .to.be.revertedWithCustomError(this.ir, 'RestrictedAccess')
+        .withArgs(this.accounts.other, this.ir, this.withdrawSelector);
+    });
+
+    it('instant-redeemer cannot withdraw', async function () {
+      await expect(
+        this.contracts.manager.canCall(
+          this.accounts.redeemer,
+          this.ir,
+          this.ir.interface.getFunction('redeem').selector
+        )
+      ).to.eventually.be.true;
+      await expect(this.ir.connect(this.accounts.redeemer).withdraw(this.stable, this.accounts.redeemer, 1n))
+        .to.be.revertedWithCustomError(this.ir, 'RestrictedAccess')
+        .withArgs(this.accounts.redeemer, this.ir, this.withdrawSelector);
+    });
+
+    it('admin grants and revokes the role', async function () {
+      const manager = this.contracts.manager.connect(this.accounts.admin);
+      const withdraw = () => this.ir.connect(this.accounts.other).withdraw(this.stable, this.accounts.other, 1n);
+
+      await manager.addGroup(this.accounts.other, this.IDS[role]);
+      await expect(withdraw()).to.changeTokenBalances(this.stable, [this.ir, this.accounts.other], [-1n, 1n]);
+
+      await manager.remGroup(this.accounts.other, this.IDS[role]);
+      await expect(withdraw())
+        .to.be.revertedWithCustomError(this.ir, 'RestrictedAccess')
+        .withArgs(this.accounts.other, this.ir, this.withdrawSelector);
     });
   });
 });

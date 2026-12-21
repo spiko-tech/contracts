@@ -15,6 +15,7 @@ async function fixture() {
   accounts.other = accounts.shift();
   accounts.archiver = accounts.shift();
   accounts.redeemer = accounts.shift();
+  accounts.financeTreasury = accounts.shift();
 
   const { contracts, config, roles } = await migrate(
     {
@@ -35,6 +36,7 @@ async function fixture() {
         'mint-approver': { members: [accounts.admin].map(getAddress) },
         archiver: { members: [accounts.archiver].map(getAddress) },
         'instant-redeemer': { members: [accounts.redeemer].map(getAddress) },
+        'spiko-finance-treasury-manager': { members: [accounts.financeTreasury].map(getAddress) },
       },
     },
     { noCache: true, noConfirm: true }

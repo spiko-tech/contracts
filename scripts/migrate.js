@@ -87,6 +87,7 @@ const Role = {
   MintApprover: 'mint-approver',
   Archiver: 'archiver',
   InstantRedeemer: 'instant-redeemer',
+  SpikoFinanceTreasuryManager: 'spiko-finance-treasury-manager',
 };
 
 const PermissionedContracts = {
