@@ -64,7 +64,7 @@
       "admins": ["whitelister"],
       "members": ["redemption", "instantRedemption"]
     },
-    "treasury-manager": {
+    "spiko-treasury-manager": {
       "admins": ["admin"],
       "members": []
     },
