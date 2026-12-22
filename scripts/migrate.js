@@ -81,12 +81,13 @@ const Role = {
   Burner: 'burner',
   Whitelister: 'whitelister',
   Whitelisted: 'whitelisted',
-  TreasuryManager: 'treasury-manager',
+  SpikoTreasuryManager: 'spiko-treasury-manager',
   RedemptionExecutor: 'redemption-executor',
   MintInitiator: 'mint-initiator',
   MintApprover: 'mint-approver',
   Archiver: 'archiver',
   InstantRedeemer: 'instant-redeemer',
+  SpikoFinanceTreasuryManager: 'spiko-finance-treasury-manager',
 };
 
 const PermissionedContracts = {

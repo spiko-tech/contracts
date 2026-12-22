@@ -63,7 +63,8 @@
       "minter-approveMint": ["mint-approver"],
       "minter-cancelMint": ["mint-approver"],
       "archiver-archiveEvent": ["archiver"],
-      "instantRedemption-redeem": ["instant-redeemer"]
+      "instantRedemption-redeem": ["instant-redeemer"],
+      "instantRedemption-withdraw": ["spiko-finance-treasury-manager"]
     }
   },
   "roles": {
@@ -121,7 +122,7 @@
       "admins": ["whitelister"],
       "members": ["redemption", "instantRedemption"]
     },
-    "treasury-manager": {
+    "spiko-treasury-manager": {
       "admins": ["admin"],
       "members": []
     },
@@ -148,6 +149,10 @@
       "members": []
     },
     "instant-redeemer": {
+      "admins": ["admin"],
+      "members": []
+    },
+    "spiko-finance-treasury-manager": {
       "admins": ["admin"],
       "members": []
     }
